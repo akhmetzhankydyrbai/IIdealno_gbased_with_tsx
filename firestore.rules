@@ -1,0 +1,127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerified() {
+      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == "ahmetzan865@gmail.com"
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function affectedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ===============================================================
+    // Validation Helpers
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.uid == request.auth.uid &&
+             data.email is string && data.email.size() <= 256 &&
+             data.role in ['user', 'admin'] &&
+             (data.get('autoDelete', false) is bool);
+    }
+
+    function isValidChat(data) {
+      return data.uid == request.auth.uid &&
+             data.title is string && data.title.size() <= 100 &&
+             data.timestamp is number;
+    }
+
+    function isValidMessage(data) {
+      return data.uid == request.auth.uid &&
+             data.chatId is string && data.chatId.size() <= 128 &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string && data.content.size() <= 1000000 &&
+             data.timestamp is number &&
+             (data.get('image', null) == null || (
+               data.image.data is string && data.image.data.size() <= 7000000 &&
+               data.image.mimeType is string && data.image.mimeType.size() <= 100
+             ));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      
+      allow create: if isOwner(uid) && isValidUser(incoming()) && incoming().role == 'user';
+      
+      allow update: if isOwner(uid) && isValidUser(incoming()) && (
+        (affectedKeys().hasOnly(['autoDelete']) && incoming().role == existing().role) || 
+        isAdmin()
+      );
+      
+      allow delete: if isAdmin();
+    }
+
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      
+      allow create: if isSignedIn() && isValidChat(incoming()) && isValidId(chatId);
+      
+      allow update: if isSignedIn() && isValidChat(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().uid) && incoming().uid == existing().uid && (
+          affectedKeys().hasOnly(['title']) ||
+          affectedKeys().hasOnly(['timestamp'])
+        ))
+      );
+      
+      allow delete: if (isSignedIn() && isOwner(existing().uid)) || isAdmin();
+    }
+
+    match /messages/{messageId} {
+      allow get: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      
+      allow create: if isSignedIn() && isValidMessage(incoming()) && isValidId(messageId);
+      
+      allow update: if isSignedIn() && isValidMessage(incoming()) && (
+        isAdmin() ||
+        (isOwner(existing().uid) && incoming().uid == existing().uid && incoming().chatId == existing().chatId && 
+          affectedKeys().hasOnly(['content', 'timestamp', 'image'])
+        )
+      );
+      
+      allow delete: if (isSignedIn() && isOwner(existing().uid)) || isAdmin();
+    }
+  }
+}

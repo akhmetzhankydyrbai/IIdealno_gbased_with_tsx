@@ -1,0 +1,62 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and settings",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email", "description": "User's email address" },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "User's role" },
+        "autoDelete": { "type": "boolean", "description": "Whether to auto-delete chats after 24 hours" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A single chat session",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner's UID" },
+        "title": { "type": "string", "description": "Chat title" },
+        "timestamp": { "type": "number", "description": "Creation timestamp in ms" }
+      },
+      "required": ["uid", "title", "timestamp"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A single message in a chat",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "description": "Parent chat ID" },
+        "uid": { "type": "string", "description": "Owner's UID" },
+        "role": { "type": "string", "enum": ["user", "assistant"], "description": "Sender role" },
+        "content": { "type": "string", "description": "Message content" },
+        "timestamp": { "type": "number", "description": "Message timestamp in ms" },
+        "image": {
+          "type": "object",
+          "properties": {
+            "data": { "type": "string", "description": "Base64 image data" },
+            "mimeType": { "type": "string", "description": "Image mime type" }
+          },
+          "required": ["data", "mimeType"]
+        }
+      },
+      "required": ["chatId", "uid", "role", "content", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/messages/{messageId}": {
+      "schema": "Message",
+      "description": "All messages"
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Chat sessions"
+    }
+  }
+}
